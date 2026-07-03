@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>モダンToDoアプリ</title>
+    <!-- Tailwind CSS (スタイリング用、デザイン品質向上のためCDNを利用) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons (アイコン用) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap');
+        
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+        }
+
+        /* カスタムスクールバー */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex items-center justify-center p-4 sm:p-6 md:p-8">
+
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden flex flex-col my-4">
+        
+        <!-- ヘッダーエリア -->
+        <div class="p-6 bg-gradient-to-r from-indigo-600 to-violet-600 text-white relative">
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-2xl font-bold tracking-tight">タスク管理</h1>
+                <span id="current-date" class="text-xs font-medium text-indigo-100 bg-indigo-500/30 px-3 py-1 rounded-full"></span>
+            </div>
+            
+            <!-- 進捗メーター / ステータス -->
+            <div class="mt-4">
+                <div class="flex justify-between items-end mb-1.5">
+                    <span class="text-sm font-medium text-indigo-100">全体の進捗</span>
+                    <span id="stats-text" class="text-sm font-semibold text-white">0 / 0 完了</span>
+                </div>
+                <div class="w-full bg-indigo-950/20 h-2 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="bg-emerald-400 h-full w-0 transition-all duration-500 ease-out"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- メインコンテンツ -->
+        <div class="p-6 flex-1 flex flex-col gap-6">
+            
+            <!-- タスク追加フォーム -->
+            <form id="todo-form" class="flex gap-2">
+                <input 
+                    type="text" 
+                    id="todo-input" 
+                    placeholder="新しいタスクを入力..." 
+                    required
+                    maxlength="100"
+                    class="flex-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all placeholder:text-slate-400 text-sm"
+                >
+                <button 
+                    type="submit" 
+                    class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white px-5 py-3 rounded-xl font-medium text-sm flex items-center justify-center gap-1 transition-all shadow-md shadow-indigo-600/10 cursor-pointer"
+                    aria-label="タスクを追加"
+                >
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">追加</span>
+                </button>
+            </form>
+
+            <!-- タスクフィルター -->
+            <div class="flex bg-slate-100 p-1 rounded-lg gap-1 text-xs sm:text-sm">
+                <button id="filter-all" class="flex-1 py-1.5 text-center font-medium rounded-md transition-all bg-white text-slate-800 shadow-sm cursor-pointer">
+                    すべて
+                </button>
+                <button id="filter-active" class="flex-1 py-1.5 text-center font-medium rounded-md transition-all text-slate-500 hover:text-slate-800 cursor-pointer">
+                    未完了
+                </button>
+                <button id="filter-completed" class="flex-1 py-1.5 text-center font-medium rounded-md transition-all text-slate-500 hover:text-slate-800 cursor-pointer">
+                    完了済み
+                </button>
+            </div>
+
+            <!-- メッセージ表示エリア (通知用) -->
+            <div id="notification-area" class="hidden text-center py-2 px-4 rounded-lg text-xs font-medium transition-all"></div>
+
+            <!-- タスク一覧リスト -->
+            <div class="flex-1 min-h-[250px] max-h-[380px] overflow-y-auto pr-1">
+                <ul id="todo-list" class="space-y-2.5">
+                    <!-- JavaScriptでここにタスクが追加されます -->
+                </ul>
+                
+                <!-- 空状態のプレースホルダー -->
+                <div id="empty-state" class="flex flex-col items-center justify-center py-12 text-slate-400 gap-2">
+                    <div class="bg-slate-100 p-3 rounded-full">
+                        <i data-lucide="clipboard-list" class="w-8 h-8 text-slate-400"></i>
+                    </div>
+                    <p class="text-sm font-medium">タスクはありません</p>
+                    <p class="text-xs text-slate-400">今日何を行いますか？</p>
+                </div>
+            </div>
+
+            <!-- フッターアクション（一括削除など） -->
+            <div id="bulk-actions" class="flex justify-between items-center pt-4 border-t border-slate-100 text-xs sm:text-sm text-slate-500 hidden">
+                <button id="clear-completed-btn" class="hover:text-red-500 font-medium flex items-center gap-1 transition-colors cursor-pointer">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    完了済みを一括削除
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- アプリケーションの状態管理 ---
+        let todos = [];
+        let currentFilter = 'all'; // 'all' | 'active' | 'completed'
+
+        // --- DOM要素の参照 ---
+        const todoForm = document.getElementById('todo-form');
+        const todoInput = document.getElementById('todo-input');
+        const todoList = document.getElementById('todo-list');
+        const emptyState = document.getElementById('empty-state');
+        const statsText = document.getElementById('stats-text');
+        const progressBar = document.getElementById('progress-bar');
+        const currentDateElement = document.getElementById('current-date');
+        const notificationArea = document.getElementById('notification-area');
+        const bulkActions = document.getElementById('bulk-actions');
+        const clearCompletedBtn = document.getElementById('clear-completed-btn');
+
+        const filterAll = document.getElementById('filter-all');
+        const filterActive = document.getElementById('filter-active');
+        const filterCompleted = document.getElementById('filter-completed');
+
+        // --- 初期設定 ---
+        window.onload = function() {
+            // 日付の表示
+            const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' };
+            currentDateElement.textContent = new Date().toLocaleDateString('ja-JP', options);
+
+            // ローカルストレージからデータを読み込む
+            loadTodos();
+            
+            // アイコンの初期化
+            lucide.createIcons();
+            
+            // 初回描画
+            render();
+        };
+
+        // --- データ読み書き (LocalStorage) ---
+        function loadTodos() {
+            const savedTodos = localStorage.getItem('modern_todo_app_data');
+            if (savedTodos) {
+                try {
+                    todos = JSON.parse(savedTodos);
+                } catch (e) {
+                    console.error('Failed to parse todos from localStorage', e);
+                    todos = [];
+                }
+            }
+        }
+
+        function saveTodos() {
+            localStorage.setItem('modern_todo_app_data', JSON.stringify(todos));
+        }
+
+        // --- カスタム通知機能 ---
+        function showNotification(message, type = 'success') {
+            notificationArea.textContent = message;
+            notificationArea.className = `text-center py-2 px-4 rounded-lg text-xs font-medium transition-all duration-300 block`;
+            
+            if (type === 'success') {
+                notificationArea.classList.add('bg-emerald-50', 'text-emerald-700');
+            } else if (type === 'danger') {
+                notificationArea.classList.add('bg-rose-50', 'text-rose-700');
+            } else {
+                notificationArea.classList.add('bg-slate-100', 'text-slate-600');
+            }
+
+            // 2.5秒後に自動で隠す
+            setTimeout(() => {
+                notificationArea.classList.add('hidden');
+                notificationArea.classList.remove('block', 'bg-emerald-50', 'text-emerald-700', 'bg-rose-50', 'text-rose-700', 'bg-slate-100', 'text-slate-600');
+            }, 2500);
+        }
+
+        // --- ビジネスロジック ---
+
+        // タスクを追加
+        todoForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const text = todoInput.value.trim();
+            if (!text) return;
+
+            const newTodo = {
+                id: crypto.randomUUID(),
+                text: text,
+                completed: false,
+                createdAt: new Date().toISOString()
+            };
+
+            todos.unshift(newTodo);
+            saveTodos();
+            todoInput.value = '';
+            
+            showNotification('タスクを追加しました');
+            render();
+        });
+
+        // タスクの完了状態をトグル
+        function toggleTodo(id) {
+            todos = todos.map(todo => {
+                if (todo.id === id) {
+                    const nextState = !todo.completed;
+                    if (nextState) {
+                        showNotification('タスクを完了にしました');
+                    }
+                    return { ...todo, completed: nextState };
+                }
+                return todo;
+            });
+            saveTodos();
+            render();
+        }
+
+        // タスクを削除
+        function deleteTodo(id) {
+            todos = todos.filter(todo => todo.id !== id);
+            saveTodos();
+            showNotification('タスクを削除しました', 'danger');
+            render();
+        }
+
+        // 完了済みタスクをすべて削除
+        clearCompletedBtn.addEventListener('click', function() {
+            const completedCount = todos.filter(todo => todo.completed).length;
+            if (completedCount === 0) return;
+
+            // 独自の確認表示をシミュレート
+            if (confirm(`完了した ${completedCount} 件のタスクを本当に削除しますか？`)) {
+                todos = todos.filter(todo => !todo.completed);
+                saveTodos();
+                showNotification('完了したタスクを一括削除しました', 'danger');
+                render();
+            }
+        });
+
+        // --- フィルター機能 ---
+        function setFilter(filter) {
+            currentFilter = filter;
+            
+            // ボタンのアクティブスタイルの切り替え
+            const filters = [
+                { id: 'all', element: filterAll },
+                { id: 'active', element: filterActive },
+                { id: 'completed', element: filterCompleted }
+            ];
+
+            filters.forEach(item => {
+                if (item.id === filter) {
+                    item.element.className = "flex-1 py-1.5 text-center font-medium rounded-md transition-all bg-white text-slate-800 shadow-sm cursor-pointer";
+                } else {
+                    item.element.className = "flex-1 py-1.5 text-center font-medium rounded-md transition-all text-slate-500 hover:text-slate-800 cursor-pointer";
+                }
+            });
+
+            render();
+        }
+
+        filterAll.addEventListener('click', () => setFilter('all'));
+        filterActive.addEventListener('click', () => setFilter('active'));
+        filterCompleted.addEventListener('click', () => setFilter('completed'));
+
+        // --- UIの描画更新 ---
+        function render() {
+            // 1. フィルター処理
+            let filteredTodos = todos;
+            if (currentFilter === 'active') {
+                filteredTodos = todos.filter(todo => !todo.completed);
+            } else if (currentFilter === 'completed') {
+                filteredTodos = todos.filter(todo => todo.completed);
+            }
+
+            // 2. リスト描画
+            todoList.innerHTML = '';
+            
+            if (filteredTodos.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+            } else {
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+
+                filteredTodos.forEach(todo => {
+                    const li = document.createElement('li');
+                    li.className = `flex items-center justify-between p-3.5 rounded-xl border transition-all duration-200 group ${
+                        todo.completed 
+                            ? 'bg-slate-50 border-slate-100' 
+                            : 'bg-white border-slate-200 shadow-sm hover:shadow-md hover:border-indigo-100'
+                    }`;
+
+                    // リストの内側のコンテンツ
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 flex-1 min-w-0">
+                            <!-- チェックボタン -->
+                            <button 
+                                onclick="toggleTodo('${todo.id}')" 
+                                class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0 cursor-pointer ${
+                                    todo.completed 
+                                        ? 'bg-indigo-600 border-indigo-600 text-white' 
+                                        : 'border-slate-300 hover:border-indigo-500 bg-white text-transparent'
+                                }"
+                                aria-label="${todo.completed ? '未完了に戻す' : '完了にする'}"
+                            >
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                            </button>
+                            
+                            <!-- タスクテキスト -->
+                            <span class="text-sm select-none truncate flex-1 ${
+                                todo.completed 
+                                    ? 'line-through text-slate-400 font-normal' 
+                                    : 'text-slate-700 font-medium'
+                            }">
+                                ${escapeHTML(todo.text)}
+                            </span>
+                        </div>
+
+                        <!-- 削除ボタン -->
+                        <button 
+                            onclick="deleteTodo('${todo.id}')" 
+                            class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-all opacity-100 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+                            aria-label="タスクを削除"
+                        >
+                            <i data-lucide="trash" class="w-4.5 h-4.5"></i>
+                        </button>
+                    `;
+
+                    todoList.appendChild(li);
+                });
+            }
+
+            // 3. 統計情報の更新
+            const totalCount = todos.length;
+            const completedCount = todos.filter(todo => todo.completed).length;
+            
+            statsText.textContent = `${completedCount} / ${totalCount} 完了`;
+            
+            // プログレスバーの更新
+            const progressPercent = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
+            progressBar.style.width = `${progressPercent}%`;
+
+            // 一括アクションボタンの表示切り替え
+            if (todos.some(todo => todo.completed)) {
+                bulkActions.classList.remove('hidden');
+                bulkActions.classList.add('flex');
+            } else {
+                bulkActions.classList.add('hidden');
+                bulkActions.classList.remove('flex');
+            }
+
+            // アイコンの再適用
+            lucide.createIcons();
+        }
+
+        // --- セキュリティ用エスケープ関数 ---
+        function escapeHTML(str) {
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
